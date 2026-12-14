@@ -83,15 +83,17 @@ def capturar_elemento(page, selector: str, scrolls: int, esperas,
 
 
 @contextmanager
-def pagina_con_sesion(sesion: Path, viewport, headless: bool):
+def pagina_con_sesion(sesion: Path, viewport, headless: bool, channel: str | None = None):
     """Abre Chromium con la sesión (storage_state) de una cuenta y entrega un Page.
     Cierra el navegador al salir. Mismo flag anti-detección que el login: con
     navigator.webdriver=true las redes interponen challenges que acá se leerían
-    como cuenta quemada."""
+    como cuenta quemada. `channel` (ej. "chrome") usa el navegador instalado en vez
+    del Chromium de Playwright; None conserva el de siempre."""
     from playwright.sync_api import sync_playwright  # diferido
     with sync_playwright() as p:
         navegador = p.chromium.launch(
-            headless=headless, args=["--disable-blink-features=AutomationControlled"])
+            headless=headless, channel=channel,
+            args=["--disable-blink-features=AutomationControlled"])
         context = navegador.new_context(
             storage_state=str(sesion),
             viewport={"width": viewport[0], "height": viewport[1]},

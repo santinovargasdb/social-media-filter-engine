@@ -27,7 +27,7 @@ def test_feed_timeout_es_challenge_temporal(monkeypatch, tmp_path):
             raise pw.TimeoutError("feed no apareció")
 
     @contextmanager
-    def fake_sesion(sesion, viewport, headless):
+    def fake_sesion(sesion, viewport, headless, channel=None):
         yield _Pagina()
 
     monkeypatch.setattr(browser, "pagina_con_sesion", fake_sesion)
@@ -47,13 +47,47 @@ def test_redirect_a_login_sigue_quemando(monkeypatch, tmp_path):
             pass
 
     @contextmanager
-    def fake_sesion(sesion, viewport, headless):
+    def fake_sesion(sesion, viewport, headless, channel=None):
         yield _Pagina()
 
     monkeypatch.setattr(browser, "pagina_con_sesion", fake_sesion)
     with pytest.raises(browser.SesionInvalidaError):
         twitter.capturar(tmp_path / "s.json", "Javier Milei", _cfg(),
                          {"scrolls_por_candidato": 1}, tmp_path, "p", [])
+
+
+def _canal_usado(monkeypatch, tmp_path, cfg_red) -> str | None:
+    """Corre capturar con una sesión falsa que corta en el redirect y devuelve el
+    `channel` con el que se pidió el navegador."""
+    pytest.importorskip("playwright.sync_api")
+    usado = {}
+
+    class _Pagina:
+        url = "https://x.com/login"
+
+        def goto(self, url, timeout=None):
+            pass
+
+    @contextmanager
+    def fake_sesion(sesion, viewport, headless, channel=None):
+        usado["channel"] = channel
+        yield _Pagina()
+
+    monkeypatch.setattr(browser, "pagina_con_sesion", fake_sesion)
+    with pytest.raises(browser.SesionInvalidaError):
+        twitter.capturar(tmp_path / "s.json", "Javier Milei", _cfg(),
+                         {"scrolls_por_candidato": 1, **cfg_red}, tmp_path, "p", [])
+    return usado["channel"]
+
+
+def test_usa_chrome_real_por_defecto(monkeypatch, tmp_path):
+    """X responde 403 con cuerpo vacío al chromium-headless-shell de Playwright
+    (medido 2026-12-14, con y sin sesión); Chrome real headless carga el feed."""
+    assert _canal_usado(monkeypatch, tmp_path, {}) == "chrome"
+
+
+def test_channel_se_puede_sobreescribir_por_red(monkeypatch, tmp_path):
+    assert _canal_usado(monkeypatch, tmp_path, {"channel": "msedge"}) == "msedge"
 
 
 def test_registro_incluye_twitter():
